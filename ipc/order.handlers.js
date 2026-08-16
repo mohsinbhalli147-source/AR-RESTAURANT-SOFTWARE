@@ -3,6 +3,7 @@
  */
 const { getDB, logAudit } = require('../database/connection');
 const { validateOrder, validateOrderItems } = require('../utils/validators');
+const firebase = require('../database/firebase');
 
 /**
  * Get orders with filters
@@ -73,12 +74,17 @@ function handleCreateOrder(event, data) {
 
     const db = getDB();
     const num = generateOrderNumber(db);
-    
+
+    // Link to today's open counter (if any)
+    const todayCounter = db.prepare("SELECT id FROM daily_counters WHERE status='open' ORDER BY opened_at DESC LIMIT 1").get();
+    const counterId = todayCounter ? todayCounter.id : null;
+
     const result = db.prepare(`
-      INSERT INTO orders (order_number, order_type, table_id, customer_id, customer_name, customer_phone, customer_address, notes)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO orders (order_number, counter_id, order_type, table_id, customer_id, customer_name, customer_phone, customer_address, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       num, 
+      counterId,
       data.order_type, 
       data.table_id || null, 
       data.customer_id || null,
@@ -90,10 +96,16 @@ function handleCreateOrder(event, data) {
   
     if (data.table_id) {
       db.prepare("UPDATE tables SET status='occupied' WHERE id=?").run(data.table_id);
+      const t = db.prepare('SELECT * FROM tables WHERE id=?').get(data.table_id);
+      firebase.pushTable(t);
     }
 
     // Log audit
     logAudit(null, 'create_order', 'orders', result.lastInsertRowid, null, { order_number: num, order_type: data.order_type });
+
+    // Push to Firebase for cross-device sync
+    const order = db.prepare('SELECT * FROM orders WHERE id=?').get(result.lastInsertRowid);
+    firebase.pushOrder(order);
   
     return { success: true, id: result.lastInsertRowid, order_number: num };
 
@@ -124,9 +136,10 @@ function handleAddOrderItems(event, { order_id, items }) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     
+    const insertedIds = [];
     const tx = db.transaction((itemList) => {
       for (const item of itemList) {
-        ins.run(
+        const r = ins.run(
           order_id, 
           item.item_id, 
           item.item_name, 
@@ -138,16 +151,25 @@ function handleAddOrderItems(event, { order_id, items }) {
           item.total_price, 
           item.notes || ''
         );
+        insertedIds.push(r.lastInsertRowid);
       }
     });
     
     tx(items);
     updateOrderTotals(order_id);
-    
+
     // Reduce inventory
     for (const item of items) {
       reduceInventory(db, item.item_id, item.quantity);
     }
+
+    // Push new items + updated order to Firebase
+    insertedIds.forEach(id => {
+      const it = db.prepare('SELECT * FROM order_items WHERE id=?').get(id);
+      if (it) firebase.pushOrderItem(it);
+    });
+    const updatedOrder = db.prepare('SELECT * FROM orders WHERE id=?').get(order_id);
+    if (updatedOrder) firebase.pushOrder(updatedOrder);
 
     logAudit(null, 'add_order_items', 'order_items', order_id, null, { item_count: items.length });
   
@@ -177,6 +199,9 @@ function handleRemoveOrderItem(event, itemId) {
     
     db.prepare('DELETE FROM order_items WHERE id=?').run(itemId);
     updateOrderTotals(item.order_id);
+    firebase.removeOrderItem(itemId);
+    const updatedOrder = db.prepare('SELECT * FROM orders WHERE id=?').get(item.order_id);
+    if (updatedOrder) firebase.pushOrder(updatedOrder);
     
     logAudit(null, 'remove_order_item', 'order_items', itemId, item, null);
   
@@ -211,6 +236,8 @@ function handleUpdateOrderItemQty(event, { id, quantity }) {
     const newTotal = (item.unit_price + item.extras_price) * quantity;
     db.prepare('UPDATE order_items SET quantity=?, total_price=? WHERE id=?').run(quantity, newTotal, id);
     updateOrderTotals(item.order_id);
+    firebase.pushOrderItem(db.prepare('SELECT * FROM order_items WHERE id=?').get(id));
+    firebase.pushOrder(db.prepare('SELECT * FROM orders WHERE id=?').get(item.order_id));
     
     logAudit(null, 'update_item_qty', 'order_items', id, { old_qty: item.quantity }, { new_qty: quantity });
   
@@ -254,12 +281,17 @@ function handleCompletePayment(event, { order_id, payment_method, amount_paid, d
   
     if (order.table_id) {
       db.prepare("UPDATE tables SET status='available' WHERE id=?").run(order.table_id);
+      const t = db.prepare('SELECT * FROM tables WHERE id=?').get(order.table_id);
+      firebase.pushTable(t);
     }
 
     // Update customer stats
     if (order.customer_id) {
       db.prepare('UPDATE customers SET total_orders=total_orders+1, total_spent=total_spent+? WHERE id=?').run(total, order.customer_id);
     }
+
+    // Push updated order to Firebase
+    firebase.pushOrder(db.prepare('SELECT * FROM orders WHERE id=?').get(order_id));
 
     logAudit(null, 'complete_payment', 'orders', order_id, { old_status: order.status }, { new_status: 'closed', payment_method, amount_paid });
   
@@ -288,9 +320,12 @@ function handleCancelOrder(event, order_id) {
     }
     
     db.prepare("UPDATE orders SET status='cancelled' WHERE id=?").run(order_id);
+    firebase.pushOrder(db.prepare('SELECT * FROM orders WHERE id=?').get(order_id));
     
     if (order && order.table_id) {
       db.prepare("UPDATE tables SET status='available' WHERE id=?").run(order.table_id);
+      const t = db.prepare('SELECT * FROM tables WHERE id=?').get(order.table_id);
+      firebase.pushTable(t);
     }
 
     logAudit(null, 'cancel_order', 'orders', order_id, { old_status: order.status }, { new_status: 'cancelled' });
@@ -314,6 +349,9 @@ function handleMarkItemsPrinted(event, order_id) {
 
     const db = getDB();
     db.prepare('UPDATE order_items SET printed=1 WHERE order_id=?').run(order_id);
+    // Push updated items to Firebase so other devices know they're printed
+    const items = db.prepare('SELECT * FROM order_items WHERE order_id=?').all(order_id);
+    items.forEach(it => firebase.pushOrderItem(it));
     return { success: true };
 
   } catch (err) {

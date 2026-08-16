@@ -93,4 +93,13 @@ contextBridge.exposeInMainWorld('api', {
 
   // Print
   print: (content) => unwrapResponse(ipcRenderer.invoke('print', content)),
+
+  // Daily Counter
+  getCounterStatus: () => unwrapResponse(ipcRenderer.invoke('get-counter-status')),
+  openCounter: (data) => unwrapResponse(ipcRenderer.invoke('open-counter', data)),
+  closeCounter: (data) => unwrapResponse(ipcRenderer.invoke('close-counter', data)),
+  getCounterHistory: () => unwrapResponse(ipcRenderer.invoke('get-counter-history')),
+
+  // Sync status events (online/offline)
+  onSyncStatus: (callback) => ipcRenderer.on('sync-status', (event, data) => callback(data)),
 });

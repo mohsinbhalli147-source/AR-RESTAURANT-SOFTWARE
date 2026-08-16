@@ -125,6 +125,7 @@ function createTables() {
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       order_number TEXT UNIQUE NOT NULL,
+      counter_id INTEGER,
       order_type TEXT DEFAULT 'dine_in',
       table_id INTEGER,
       customer_id INTEGER,
@@ -222,6 +223,23 @@ function createTables() {
       new_values TEXT,
       ip_address TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS daily_counters (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      counter_date TEXT NOT NULL UNIQUE,
+      opened_at DATETIME,
+      closed_at DATETIME,
+      opened_by TEXT,
+      closed_by TEXT,
+      opening_cash REAL DEFAULT 0,
+      expected_cash REAL DEFAULT 0,
+      counted_cash REAL,
+      difference REAL,
+      status TEXT DEFAULT 'closed',
+      order_count INTEGER DEFAULT 0,
+      total_sales REAL DEFAULT 0,
+      notes TEXT
     );
   `);
 }
@@ -336,7 +354,7 @@ async function seedDefaultData() {
     ];
     
     const itemIns = db.prepare('INSERT INTO menu_items (name, description, category_id, base_price, has_sizes, active) VALUES (?, ?, ?, ?, ?, 1)');
-    items.forEach(item => itemIns.run(item[0], item[1], item[2], item[3], item[4]));
+    items.forEach(item => itemIns.run(item[0], item[1], item[2], item[3], item[4] ? 1 : 0));
     
     // Add sizes for pizza
     const pizzaItems = db.prepare('SELECT id, base_price FROM menu_items WHERE category_id = ?').all(categoryIds['Pizza']);
@@ -396,7 +414,7 @@ async function seedDefaultData() {
       ['Salaries', 'Staff wages', 80000],
       ['Maintenance', 'Equipment repair', 5000],
     ];
-    const expIns = db.prepare('INSERT INTO expenses (category, description, amount, date) VALUES (?, ?, ?, date("now", "-30 days"))');
+    const expIns = db.prepare("INSERT INTO expenses (category, description, amount, date) VALUES (?, ?, ?, date('now', '-30 days'))");
     expenses.forEach(exp => expIns.run(exp[0], exp[1], exp[2]));
   }
 }

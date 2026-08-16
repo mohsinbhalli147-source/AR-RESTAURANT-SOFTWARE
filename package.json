@@ -10,7 +10,8 @@
   "dependencies": {
     "bcrypt": "^5.1.1",
     "better-sqlite3": "^12.6.2",
-    "electron-store": "^8.1.0"
+    "electron-store": "^8.1.0",
+    "firebase": "^12.17.1"
   },
   "devDependencies": {
     "electron": "^25.0.0",

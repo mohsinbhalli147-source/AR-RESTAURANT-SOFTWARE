@@ -50,6 +50,7 @@
       <span id="current-time" class="current-time"></span>
     </div>
     <div class="titlebar-right">
+      <span id="sync-indicator" class="sync-indicator" title="Offline">●</span>
       <button class="tb-btn" id="theme-toggle" onclick="toggleTheme()">🌙</button>
       <span id="current-user-name" class="user-badge"></span>
       <button class="tb-btn" onclick="window.api.minimize()">─</button>
@@ -93,6 +94,9 @@
       <a class="nav-item" data-page="reports" onclick="navigate('reports')">
         <span class="nav-icon">📈</span><span class="nav-label">Reports</span>
       </a>
+      <a class="nav-item" data-page="counter" onclick="navigate('counter')">
+        <span class="nav-icon">🧮</span><span class="nav-label">Daily Counter</span>
+      </a>
       <a class="nav-item" data-page="users" onclick="navigate('users')" id="nav-users">
         <span class="nav-icon">👤</span><span class="nav-label">Users</span>
       </a>
@@ -113,11 +117,12 @@
     <div id="page-orders" class="page"></div>
     <div id="page-delivery" class="page"></div>
     <div id="page-kds" class="page"></div>
-    <div id="page-users" class="page"></div>
+    <div id="page-menu" class="page"></div>
     <div id="page-inventory" class="page"></div>
     <div id="page-customers" class="page"></div>
     <div id="page-expenses" class="page"></div>
     <div id="page-reports" class="page"></div>
+    <div id="page-counter" class="page"></div>
     <div id="page-users" class="page"></div>
     <div id="page-settings" class="page"></div>
   </div>
@@ -147,6 +152,7 @@
   <script src="js/customers.js"></script>
   <script src="js/expenses.js"></script>
   <script src="js/reports.js"></script>
+  <script src="js/counter.js"></script>
   <script src="js/users.js"></script>
   <script src="js/settings.js"></script>
 </body>

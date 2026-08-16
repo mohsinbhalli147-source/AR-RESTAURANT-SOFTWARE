@@ -5,6 +5,25 @@ window.APP = {
   currentPage: 'dashboard'
 };
 
+// ===== SYNC STATUS (Firebase online indicator) =====
+if (window.api && window.api.onSyncStatus) {
+  window.api.onSyncStatus((data) => {
+    const el = document.getElementById('sync-indicator');
+    if (!el) return;
+    if (data.online) {
+      el.classList.add('online');
+      el.classList.remove('offline');
+      el.title = 'Online — syncing to cloud';
+      el.textContent = '●';
+    } else {
+      el.classList.add('offline');
+      el.classList.remove('online');
+      el.title = 'Offline — local only';
+      el.textContent = '●';
+    }
+  });
+}
+
 // ===== LOGIN =====
 async function doLogin() {
   const username = document.getElementById('login-username').value.trim();
@@ -103,6 +122,7 @@ function navigate(page) {
     customers: loadCustomers,
     expenses: loadExpenses,
     reports: loadReports,
+    counter: loadCounter,
     users: loadUsers,
     settings: loadSettings,
   };

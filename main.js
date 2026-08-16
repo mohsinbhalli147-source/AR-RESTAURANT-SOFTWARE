@@ -75,6 +75,13 @@ const {
   handleOpenWhatsapp,
   handlePrint
 } = require('./ipc/utility.handlers');
+const firebase = require('./database/firebase');
+const {
+  handleGetCounterStatus,
+  handleOpenCounter,
+  handleCloseCounter,
+  handleGetCounterHistory
+} = require('./ipc/counter.handlers');
 
 /**
  * Create main application window
@@ -112,6 +119,21 @@ app.whenReady().then(() => {
     return;
   }
   
+  // Initialize Firebase online sync (offline-first; fails gracefully if no config)
+  const fbEnabled = firebase.initFirebase();
+  if (fbEnabled) {
+    firebase.attachListeners();
+    firebase.onStatus((online) => {
+      console.log('Firebase online:', online);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('sync-status', { online });
+      }
+    });
+    console.log('Firebase sync enabled');
+  } else {
+    console.log('Firebase sync disabled (no config)');
+  }
+
   createWindow();
   registerIPCHandlers();
 });
@@ -339,6 +361,23 @@ function registerIPCHandlers() {
 
     ipcMain.handle('print', (event, content) => {
       return handlePrint(event, content);
+    });
+
+    // ========== DAILY COUNTER ==========
+    ipcMain.handle('get-counter-status', () => {
+      return handleGetCounterStatus();
+    });
+
+    ipcMain.handle('open-counter', (event, data) => {
+      return handleOpenCounter(event, data);
+    });
+
+    ipcMain.handle('close-counter', (event, data) => {
+      return handleCloseCounter(event, data);
+    });
+
+    ipcMain.handle('get-counter-history', () => {
+      return handleGetCounterHistory();
     });
 
     console.log('All IPC handlers registered successfully');
